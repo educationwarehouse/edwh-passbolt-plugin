@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import logging
 import os
@@ -921,9 +922,10 @@ class Passbolt:
             entry = choices.get(label) or {}
             resource_id = str(entry.get("id") or "")
             password: str | None = None
+            totp: str | None = None
             if include_passwords and resource_id:
                 try:
-                    password = self.get_password_field(resource_id)
+                    password, totp = self.get_secret_fields(resource_id)
                 except RuntimeError as exc:
                     password = f"Error: {exc}"
 
@@ -935,6 +937,7 @@ class Passbolt:
                     "username": entry.get("username"),
                     "uri": entry.get("uri"),
                     "password": password,
+                    "totp": totp,
                 },
             )
         return output
@@ -1346,8 +1349,31 @@ class Passbolt:
             body["removed_labels"] = display_labels
         return body or {"removed": sorted(permission_ids)}
 
-    def get_password_field(self, name_or_id: str) -> str:
-        """Return a single field (password/user/uri) for a resource."""
+    @staticmethod
+    def _totp_code(totp_data: t.Any) -> str | None:
+        """Generate the current TOTP code from a Passbolt `totp` secret object."""
+        if not isinstance(totp_data, dict):
+            return None
+        secret_key = str(totp_data.get("secret_key") or "").strip()
+        if not secret_key:
+            return None
+        algorithm = str(totp_data.get("algorithm") or "SHA1").lower()
+        digest = getattr(hashlib, algorithm, None)
+        if digest is None:
+            raise RuntimeError(f"Unsupported TOTP algorithm: {algorithm}")
+        totp = pyotp.TOTP(
+            secret_key,
+            digits=int(totp_data.get("digits") or 6),
+            digest=digest,
+            interval=int(totp_data.get("period") or 30),
+        )
+        return totp.now()
+
+    def get_secret_fields(self, name_or_id: str) -> tuple[str, str | None]:
+        """Return (password, totp_code) for a resource.
+
+        `totp_code` is None when the resource has no TOTP.
+        """
         resource = self.resolve_resource(name_or_id)
         if not resource:
             raise RuntimeError(f"Resource not found: {name_or_id}")
@@ -1359,14 +1385,22 @@ class Passbolt:
         resource_type = self.resource_types.get(resource["resource_type_id"]) or {}
         if resource_type.get("slug") == "v5-note":
             if isinstance(decrypted, dict) and "description" in decrypted:
-                return str(decrypted["description"] or "")
+                return str(decrypted["description"] or ""), None
             raise RuntimeError("Unable to read note content.")
-        if isinstance(decrypted, dict) and "password" in decrypted:
-            return str(decrypted.get("password") or "")
-        if isinstance(decrypted, dict) and "totp" in decrypted:
-            totp = pyotp.TOTP(str(decrypted.get("totp", {}).get("secret_key", "")))
-            decrypted.get("totp")["totp_code"] = totp.now()
-        return str(decrypted)
+        if not isinstance(decrypted, dict):
+            return str(decrypted), None
+
+        totp_code = self._totp_code(decrypted.get("totp"))
+        if "password" in decrypted:
+            return str(decrypted.get("password") or ""), totp_code
+        if totp_code is not None:
+            decrypted["totp"]["totp_code"] = totp_code
+        return str(decrypted), totp_code
+
+    def get_password_field(self, name_or_id: str) -> str:
+        """Return the password (or note content) for a resource."""
+        password, _ = self.get_secret_fields(name_or_id)
+        return password
 
     def set_password(
         self,

@@ -223,11 +223,14 @@ def list_folders(_: Context) -> None:
 def get_password(_: Context, name: str) -> None:
     """Retrieve a password (or specific field) for an entry."""
     client = Passbolt.from_session()
-    value = with_spinner(
-        lambda: client.get_password_field(name),
+    value, totp = with_spinner(
+        lambda: client.get_secret_fields(name),
         text="Fetching password...",
     )
     print(value)
+    if totp:
+        # stderr, so piping stdout (e.g. into a clipboard tool) still yields only the password
+        print(f"TOTP: {totp}", file=sys.stderr)
 
 
 @task(
@@ -256,14 +259,20 @@ def search_passwords(
     table.add_column("Username")
     table.add_column("URI")
     table.add_column("Password")
+    show_totp = any(entry.get("totp") for entry in results)
+    if show_totp:
+        table.add_column("TOTP")
 
     for entry in results:
-        table.add_row(
+        row = [
             str(entry.get("name") or ""),
             str(entry.get("username") or ""),
             str(entry.get("uri") or ""),
             str(entry.get("password") or ""),
-        )
+        ]
+        if show_totp:
+            row.append(str(entry.get("totp") or ""))
+        table.add_row(*row)
 
     rprint(table)
 

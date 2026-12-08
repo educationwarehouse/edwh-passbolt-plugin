@@ -20,6 +20,7 @@ class SearchResultEntry(t.TypedDict):
     username: str | None
     uri: str | None
     password: str | None
+    totp: str | None
 
 
 class FolderEntry(t.TypedDict):
