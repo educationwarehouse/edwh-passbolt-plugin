@@ -2,6 +2,11 @@
 
 <!--next-version-placeholder-->
 
+## v0.5.0 (2026-12-08)
+
+### Feature
+* **passbolt:** include TOTP codes in password retrieval
+
 ## v0.4.3 (2026-09-04)
 
 ### Fix
