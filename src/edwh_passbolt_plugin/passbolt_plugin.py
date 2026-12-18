@@ -10,7 +10,9 @@ from pathlib import Path
 from edwh import task
 from invoke import Context
 from rich import print as rprint
+from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 from termcolor import cprint
 from threadful import animate, thread
 
@@ -254,27 +256,51 @@ def search_passwords(
         text="Searching passwords...",
     )
 
-    table = Table(title=f"Search Results for: {term}")
-    table.add_column("Name")
-    table.add_column("Username")
-    table.add_column("URI")
-    table.add_column("Password")
-    show_totp = any(entry.get("totp") for entry in results)
-    if show_totp:
-        table.add_column("TOTP")
+    labels = {
+        "name": "Name",
+        "username": "Username",
+        "uri": "URI",
+        "password": "Password",
+        "totp": "TOTP",
+    }
+    if not any(entry.get("totp") for entry in results):
+        del labels["totp"]
+    secret_fields = {"password", "totp"}
+    rows = [[str(entry.get(field) or "") for field in labels] for entry in results]
 
-    for entry in results:
-        row = [
-            str(entry.get("name") or ""),
-            str(entry.get("username") or ""),
-            str(entry.get("uri") or ""),
-            str(entry.get("password") or ""),
-        ]
-        if show_totp:
-            row.append(str(entry.get("totp") or ""))
+    # Secrets must never be truncated or wrapped (that breaks copy-paste), so their
+    # columns are pinned to the longest value; the other columns fold to make room.
+    secret_widths = {
+        field: max([len(label), *(len(row[i]) for row in rows)])
+        for i, (field, label) in enumerate(labels.items())
+        if field in secret_fields
+    }
+    # Each column costs 3 extra cells (padding + border), plus 1 for the outer border.
+    other_min_width = 8 * (len(labels) - len(secret_widths))
+    needed = sum(secret_widths.values()) + other_min_width + 3 * len(labels) + 1
+
+    console = Console()
+    if console.width < needed:
+        # Too narrow for a table that keeps secrets intact: show one block per entry.
+        console.rule(f"Search Results for: {term}")
+        for row in rows:
+            for label, value in zip(labels.values(), row, strict=True):
+                if value:
+                    line = Text.assemble((f"{label}: ", "bold"), value)
+                    console.print(line, overflow="fold")
+            console.print()
+        return
+
+    table = Table(title=f"Search Results for: {term}")
+    for field, label in labels.items():
+        if field in secret_fields:
+            table.add_column(label, no_wrap=True, min_width=secret_widths[field])
+        else:
+            table.add_column(label, overflow="fold")
+    for row in rows:
         table.add_row(*row)
 
-    rprint(table)
+    console.print(table)
 
 
 @task(
