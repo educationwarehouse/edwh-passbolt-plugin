@@ -6,7 +6,7 @@ build-backend = "uv_build"
 name = "edwh-passbolt-plugin"
 description = "Passbolt tasks plugin for edwh"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 keywords = ["edwh", "passbolt"]
 authors = [
@@ -16,7 +16,6 @@ authors = [
 classifiers = [
   "Development Status :: 4 - Beta",
   "Programming Language :: Python",
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
@@ -36,8 +35,8 @@ version = "0.5.0"
 
 [project.optional-dependencies]
 dev = [
-    "hatch",
-    "black",
+    "ruff",
+    "ty",
 ]
 
 [project.urls]
@@ -49,6 +48,35 @@ Source = "https://github.com/educationwarehouse/edwh-passbolt-plugin"
 [project.entry-points."edwh.tasks"]
 # namespace: (edwh passbolt.command)
 passbolt = "edwh_passbolt_plugin.passbolt_plugin"
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["venv*/"]
+
+[tool.ruff.lint]
+select = [
+    "F", # pyflake error
+    "E", # pycodestyle error
+    "W", # pycodestyle warning
+    "I", # isort
+    "Q", # quotes
+    "A", # builtins
+    "SIM", # simplify
+    "ARG", # unused arguments
+    "RUF", # ruff rules
+]
+unfixable = [
+    # Don't touch unused imports
+    "F401",
+]
+ignore = [
+    "RUF013", # implicit Optional
+    "E501", # line length is handled by the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+# invoke tasks must accept the context argument even when unused
+"src/edwh_passbolt_plugin/passbolt_plugin.py" = ["ARG001"]
 
 [tool.vommit]
 allow_breaking_bang = true
