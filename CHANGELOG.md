@@ -2,6 +2,11 @@
 
 <!--next-version-placeholder-->
 
+## v0.6.0 (2026-12-18)
+
+### Fix
+* **search:** preserve password output in narrow terminals
+
 ## v0.5.1 (2026-12-18)
 
 ### Build
