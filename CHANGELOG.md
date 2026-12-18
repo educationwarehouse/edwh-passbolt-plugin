@@ -2,6 +2,11 @@
 
 <!--next-version-placeholder-->
 
+## v0.5.1 (2026-12-18)
+
+### Build
+* **python:** support Python 3.15 (#4)
+
 ## v0.5.0 (2026-12-08)
 
 ### Feature
